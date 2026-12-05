@@ -79,6 +79,8 @@ Dates use `YYYY-MM-DD`; cost must be numeric and non-negative.
 
 ## Important limitations
 - Forecasting is a transparent linear trend estimate, not a financial guarantee.
+- Analytics use the backend calendar month and selected billing currency. Amounts in different currencies are kept separate; no currency conversion is performed. The dashboard defaults to USD when available.
+- Forecast history fills missing months with zero spend between the first and last billing months for the selected currency.
 - Anomaly detection uses a simple service-level threshold against the prior-period average.
 - Insights are generated from local rules. No external LLM is called.
 - Authentication, multi-tenancy, production-grade authorization, cloud-provider credential management, and live AWS billing ingestion are not included in this MVP.

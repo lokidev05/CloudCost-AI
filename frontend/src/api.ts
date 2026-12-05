@@ -5,12 +5,13 @@ async function get<T>(path: string): Promise<T> {
   return response.json()
 }
 export const api = {
-  overview: () => get<any>('/dashboard/overview'),
-  monthly: () => get<any[]>('/analytics/monthly'),
-  services: () => get<any[]>('/analytics/services'),
-  anomalies: () => get<any[]>('/analytics/anomalies'),
-  forecast: () => get<any>('/analytics/forecast'),
-  insights: () => get<any[]>('/insights'),
+  currencies: () => get<string[]>('/analytics/currencies'),
+  overview: (currency: string) => get<any>(`/dashboard/overview?currency=${encodeURIComponent(currency)}`),
+  monthly: (currency: string) => get<any[]>(`/analytics/monthly?currency=${encodeURIComponent(currency)}`),
+  services: (currency: string) => get<any[]>(`/analytics/services?currency=${encodeURIComponent(currency)}`),
+  anomalies: (currency: string) => get<any[]>(`/analytics/anomalies?currency=${encodeURIComponent(currency)}`),
+  forecast: (currency: string) => get<any>(`/analytics/forecast?currency=${encodeURIComponent(currency)}`),
+  insights: (currency: string) => get<any[]>(`/insights?currency=${encodeURIComponent(currency)}`),
   budgets: () => get<any[]>('/budgets'),
   records: () => get<any[]>('/billing/records'),
   upload: async (file: File) => {

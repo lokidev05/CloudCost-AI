@@ -22,6 +22,13 @@ Spring Boot REST API
 5. Anomaly and forecast endpoints calculate results from historical records.
 6. Insights endpoint turns metrics into plain-language recommendations.
 
+## Analytics periods and currencies
+- Overview current and previous periods use the backend calendar month in its system time zone.
+- Analytics accept a currency filter (default `USD`) and only add amounts in that currency.
+- The currency list endpoint lets the dashboard select among currencies present in imported records.
+- Missing months between a currency's first and last billing months are returned with zero spend; the forecast advances one calendar month at a time.
+- Budgets are evaluated only against spend with the same currency. Currency conversion is not implemented.
+
 ## Design notes
 - Controllers handle HTTP only.
 - Services contain business logic.

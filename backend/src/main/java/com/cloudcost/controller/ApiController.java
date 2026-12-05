@@ -23,12 +23,19 @@ public class ApiController {
         this.billing=billing; this.budgets=budgets; this.billingService=billingService; this.analytics=analytics;
     }
     @GetMapping("/health") public Map<String,String> health(){return Map.of("status","UP","application","CloudCost AI");}
-    @GetMapping("/dashboard/overview") public Map<String,Object> overview(){return analytics.overview();}
-    @GetMapping("/analytics/monthly") public List<Map<String,Object>> monthly(){return analytics.monthly();}
-    @GetMapping("/analytics/services") public List<Map<String,Object>> services(){return analytics.services();}
-    @GetMapping("/analytics/anomalies") public List<Map<String,Object>> anomalies(){return analytics.anomalies();}
-    @GetMapping("/analytics/forecast") public Map<String,Object> forecast(){return analytics.forecast();}
-    @GetMapping("/insights") public List<Map<String,Object>> insights(){return analytics.insights();}
+    @GetMapping("/analytics/currencies") public List<String> currencies(){return analytics.currencies();}
+    @GetMapping("/dashboard/overview") public Map<String,Object> overview(
+        @RequestParam(defaultValue="USD") String currency){return analytics.overview(currency);}
+    @GetMapping("/analytics/monthly") public List<Map<String,Object>> monthly(
+        @RequestParam(defaultValue="USD") String currency){return analytics.monthly(currency);}
+    @GetMapping("/analytics/services") public List<Map<String,Object>> services(
+        @RequestParam(defaultValue="USD") String currency){return analytics.services(currency);}
+    @GetMapping("/analytics/anomalies") public List<Map<String,Object>> anomalies(
+        @RequestParam(defaultValue="USD") String currency){return analytics.anomalies(currency);}
+    @GetMapping("/analytics/forecast") public Map<String,Object> forecast(
+        @RequestParam(defaultValue="USD") String currency){return analytics.forecast(currency);}
+    @GetMapping("/insights") public List<Map<String,Object>> insights(
+        @RequestParam(defaultValue="USD") String currency){return analytics.insights(currency);}
     @GetMapping("/billing/records") public List<BillingRecord> records(){return billing.findAllByOrderByDateDesc().stream().limit(100).toList();}
     @PostMapping(value="/billing/import", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String,Object> importCsv(@RequestParam("file") MultipartFile file) throws IOException {
