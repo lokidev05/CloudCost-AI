@@ -1,0 +1,13 @@
+date,provider,service,region,usage,cost,currency
+2026-09-03,AWS,Amazon EC2,ap-south-1,100,120.00,USD
+2026-09-12,AWS,Amazon S3,ap-south-1,800,28.00,USD
+2026-09-18,AWS,Amazon RDS,ap-south-1,30,65.00,USD
+2026-10-04,AWS,Amazon EC2,ap-south-1,130,145.00,USD
+2026-10-13,AWS,Amazon S3,ap-south-1,950,32.00,USD
+2026-10-21,AWS,Amazon RDS,ap-south-1,30,70.00,USD
+2026-11-02,AWS,Amazon EC2,ap-south-1,180,220.00,USD
+2026-11-10,AWS,Amazon S3,ap-south-1,1200,45.00,USD
+2026-11-19,AWS,Amazon RDS,ap-south-1,40,95.00,USD
+2026-12-02,AWS,Amazon EC2,ap-south-1,210,280.00,USD
+2026-12-02,AWS,Amazon S3,ap-south-1,1300,52.00,USD
+2026-12-03,AWS,Amazon RDS,ap-south-1,42,110.00,USD
