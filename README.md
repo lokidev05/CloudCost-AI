@@ -27,6 +27,15 @@ Then open:
 - Backend health: http://localhost:8080/api/v1/health
 - API docs are described in `docs/API.md`
 
+If those host ports are already in use, set alternate ports before starting Compose. For example, in PowerShell:
+```powershell
+$env:POSTGRES_HOST_PORT = "5433"
+$env:BACKEND_HOST_PORT = "8081"
+$env:FRONTEND_HOST_PORT = "5173"
+docker compose up --build
+```
+The frontend API URL follows `BACKEND_HOST_PORT` automatically.
+
 Docker starts PostgreSQL, backend and frontend. The backend seeds sample billing rows and a demo budget on first startup when the database is empty.
 
 ## Run without Docker
