@@ -23,6 +23,9 @@ public class Budget {
         this.name=name; this.monthlyLimit=monthlyLimit; this.currency=currency;
         this.createdAt=LocalDateTime.now();
     }
+    public void update(String name, BigDecimal monthlyLimit, String currency) {
+        this.name=name; this.monthlyLimit=monthlyLimit; this.currency=currency;
+    }
     public Long getId(){return id;}
     public String getName(){return name;}
     public BigDecimal getMonthlyLimit(){return monthlyLimit;}

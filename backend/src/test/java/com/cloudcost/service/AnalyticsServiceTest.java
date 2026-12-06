@@ -92,6 +92,20 @@ class AnalyticsServiceTest {
             .filter(item -> "Budget exceeded".equals(item.get("title"))).count());
     }
 
+    @Test
+    void emptyDatabaseReturnsUsableEmptyAnalytics() {
+        when(billing.findAll()).thenReturn(List.of());
+
+        assertEquals(List.of(), analytics.currencies());
+        assertEquals(0, analytics.monthly("USD").size());
+        assertEquals(0, analytics.services("USD").size());
+        assertEquals(0, analytics.anomalies("USD").size());
+        assertEquals(BigDecimal.ZERO, analytics.overview("USD").get("currentMonthSpend"));
+        assertEquals(0, analytics.overview("USD").get("recordCount"));
+        assertEquals("Insufficient data", analytics.forecast("USD").get("method"));
+        assertEquals(1, analytics.insights("USD").size());
+    }
+
     private BillingRecord record(String date, String service, String cost, String currency) {
         return new BillingRecord(LocalDate.parse(date), "AWS", service, "us-east-1",
             BigDecimal.ONE, new BigDecimal(cost), currency);

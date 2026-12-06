@@ -1,5 +1,8 @@
 server:
   port: ${SERVER_PORT:8080}
+cloudcost:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/cloudcost_db}
@@ -16,4 +19,4 @@ spring:
   servlet:
     multipart:
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 11MB
