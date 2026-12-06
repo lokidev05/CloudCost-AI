@@ -3,6 +3,8 @@ package com.cloudcost.controller;
 import com.cloudcost.service.CsvImportException;
 import com.cloudcost.service.DuplicateImportException;
 import com.cloudcost.service.ResourceNotFoundException;
+import com.cloudcost.cloud.BillingProviderException;
+import com.cloudcost.cloud.UnsupportedBillingCurrencyException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,17 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class RestExceptionHandler {
+    @ExceptionHandler(UnsupportedBillingCurrencyException.class)
+    ResponseEntity<Map<String, Object>> unsupportedCloudCurrency(UnsupportedBillingCurrencyException ex) {
+        return ResponseEntity.status(ex.status()).body(Map.of("code", ex.code(), "error", ex.getMessage(),
+            "requestedCurrency", ex.requestedCurrency(), "actualCurrency", ex.actualCurrency()));
+    }
+
+    @ExceptionHandler(BillingProviderException.class)
+    ResponseEntity<Map<String, String>> billingProviderError(BillingProviderException ex) {
+        return ResponseEntity.status(ex.status()).body(Map.of("code", ex.code(), "error", ex.getMessage()));
+    }
+
     @ExceptionHandler(CsvImportException.class)
     ResponseEntity<Map<String, Object>> invalidCsv(CsvImportException ex) {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage(), "imported", 0,

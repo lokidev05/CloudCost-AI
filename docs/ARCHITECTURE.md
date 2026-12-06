@@ -16,6 +16,7 @@ Spring Boot REST API
 Cloud cost analytics are a separate provider-backed path:
 React dashboard -> /api/v1/cloud/costs/* -> BillingProviderService -> BillingProvider
                                                          -> DemoBillingProvider (default)
+                                                         -> AwsCostExplorerProvider (only when explicitly selected)
 ```
 
 ## Phase 4 cloud provider boundary
@@ -25,8 +26,38 @@ React dashboard -> /api/v1/cloud/costs/* -> BillingProviderService -> BillingPro
 - Cloud responses carry provider, simulated status, currency and optional date bounds. Different currencies are filtered before aggregation; no conversion occurs. Date ranges are inclusive and invalid reversed ranges return HTTP 400.
 - Monthly and service totals use the same normalized entries, so service breakdowns reconcile. The EC2 increase is deliberately synthetic. Forecasts are illustrative linear average-change estimates and are not AWS predictions.
 
-## Future AWS Cost Explorer implementation
-Implement a separate `AwsCostExplorerProvider` behind `BillingProvider`, with explicit enablement and no silent fallback that could be mistaken for live data. Use the AWS SDK Cost Explorer `GetCostAndUsage` operation with `DAILY` or `MONTHLY` granularity and group by `SERVICE`, `REGION`, and optionally `USAGE_TYPE`; normalize results to `CloudCostEntry` while retaining the response currency. The operation's start date is inclusive and end date exclusive, so translate the app's inclusive `to` date to the next day. Cost Explorer uses its own service endpoint/SDK region configuration, distinct from the regions returned as cost dimensions; confirm the SDK endpoint region against AWS's current [API reference](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html) at implementation time. Use workload identity/instance or task roles, or an externally supplied assumed role; never store static access keys in the app. A least-privilege policy should grant `ce:GetCostAndUsage` (and only add other Cost Explorer read actions when needed; see the [AWS service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ce.html)). Bound date windows, paginate where supported, cache requests, apply bounded retries with backoff for throttling/transient failures, and return explicit provider errors. Cost Explorer data refreshes at least daily, and current-period data may be delayed or revised; the UI should show the retrieval window and never call provisional totals final. See AWS's [data freshness guidance](https://docs.aws.amazon.com/cost-management/latest/userguide/ce-exploring-data.html). Cost Explorer API requests are chargeable per paginated request, so caching and bounded query volume matter.
+## Phase 5 AWS Cost Explorer provider
+- The AWS SDK for Java 2.x Cost Explorer module is managed by its BOM (`2.59.16`). AWS-only Spring beans use `@ConditionalOnProperty`; demo mode does not create an SDK client.
+- `BILLING_PROVIDER=aws` selects only `AwsCostExplorerProvider`. An unknown provider value fails startup; it never silently selects demo. AWS mode can start without credentials because client creation makes no request. `/cloud/providers` starts at `AWS_AUTHENTICATION_REQUIRED`; it reports `AWS_CONNECTED` only after a real Cost Explorer response.
+- SDK authentication uses `DefaultCredentialsProvider` unless `AWS_PROFILE` explicitly names a profile. SDK chain support includes environment credentials, web identity, shared CLI profiles/SSO, ECS and EC2 roles. The frontend never receives credentials. SDK client and credential resources are closed when the Spring context shuts down.
+- The Cost Explorer endpoint region defaults to `us-east-1` (`AWS_REGION`). This API endpoint region is separate from the `REGION` dimension in returned costs.
+- Queries use `GetCostAndUsage` with `UnblendedCost`. The `SERVICE` group value is retained verbatim as the service label (no assumption that AWS strings match demo labels); `REGION` is likewise preserved. Daily queries use `DAILY`; monthly totals, service comparisons and regional comparisons use `MONTHLY`.
+- App `from` and `to` dates are inclusive; provider queries use a start-inclusive and end-exclusive range, so the AWS `End` is `to + 1 day`. The default monthly period starts at the first day 11 months before the current month and ends today. Daily defaults to the current date and previous 29 days. Current-period results can be partial/estimated.
+- Cost Explorer returns the currency in each `MetricValue.Unit`. The provider retains it and refuses to add mixed units. If the requested `currency` differs from the AWS unit, the endpoint returns HTTP 422 with both codes; there is no exchange-rate conversion. When AWS returns no unit for an empty period, the response's `currency` is null rather than an invented value.
+- Successful query results are cached by date range, granularity and grouping for 15 minutes; this coalesces duplicate concurrent dashboard requests and limits chargeable Cost Explorer calls. SDK standard retries are bounded to the standard attempt count, with 8-second attempt and 25-second whole-call timeouts. Errors are converted to safe app messages; logs exclude AWS response details and credentials.
+- Connection states include `AWS_AUTHENTICATION_REQUIRED`, `AWS_CONFIGURED`, `AWS_CONNECTED`, `AWS_ACCESS_DENIED`, `AWS_REQUEST_INVALID`, and `AWS_UNAVAILABLE`. Authentication, permissions, validation, throttling and transport errors do not fall back to demo.
+
+### Local configuration and IAM
+
+Configuration uses `BILLING_PROVIDER=demo` by default. AWS mode accepts `AWS_REGION` (default `us-east-1`), optional `AWS_PROFILE`, and optional `AWS_BILLING_VIEW_ARN`. `.env.example` contains only non-secret settings. Prefer AWS IAM Identity Center (`aws configure sso --profile cloudcost-readonly`) or temporary role credentials. Do not use root credentials or commit access keys. Local CLI profiles are available when the backend runs on the host; Compose only receives environment variables and does not mount `~/.aws`.
+
+For the default account Cost Explorer view, start with this single-action read-only identity policy:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "ReadCostExplorerUsage",
+    "Effect": "Allow",
+    "Action": "ce:GetCostAndUsage",
+    "Resource": "*"
+  }]
+}
+```
+
+`GetCostAndUsage` supports Billing View resource scoping. If an administrator has already created a Billing View, set its ARN in `AWS_BILLING_VIEW_ARN`; the query includes that ARN and the IAM policy can replace `"*"` with the exact `arn:aws:billing::<account-id>:billingview/<view-id>` resource. See the [AWS action/resource authorization table](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ce.html) and the [GetCostAndUsage API](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html). No permission to create or list Billing Views is needed by this app.
+
+Enable Cost Explorer in the AWS Billing and Cost Management console before querying. AWS refreshes cost data at least daily, and current period data may arrive later or be revised; see AWS's [freshness guidance](https://docs.aws.amazon.com/cost-management/latest/userguide/ce-exploring-data.html). Cost Explorer requests are chargeable per paginated request, so the app cache limits repetitive dashboard calls. No live AWS validation is claimed unless `/cloud/providers` reports `AWS_CONNECTED` after a real authenticated query.
 
 ## Data flow
 1. Billing CSV is uploaded to `POST /api/v1/billing/import`.

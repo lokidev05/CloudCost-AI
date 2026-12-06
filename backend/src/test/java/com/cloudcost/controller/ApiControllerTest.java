@@ -5,6 +5,8 @@ import com.cloudcost.model.Budget;
 import com.cloudcost.model.BillingRecord;
 import com.cloudcost.service.AnalyticsService;
 import com.cloudcost.cloud.BillingProviderService;
+import com.cloudcost.cloud.BillingProviderException;
+import com.cloudcost.cloud.UnsupportedBillingCurrencyException;
 import com.cloudcost.service.BillingService;
 import com.cloudcost.service.BudgetService;
 import org.junit.jupiter.api.Test;
@@ -76,6 +78,20 @@ class ApiControllerTest {
         mockMvc.perform(get("/api/v1/cloud/costs/overview")).andExpect(status().isOk())
             .andExpect(jsonPath("$.provider").value("demo")).andExpect(jsonPath("$.data.totalSpend").value(10));
         verify(cloudCosts).overview("USD", null, null);
+    }
+
+    @Test
+    void cloudErrorsHaveSafeStructuredStatuses() throws Exception {
+        when(cloudCosts.monthly("USD", null, null)).thenThrow(new BillingProviderException(
+            "AWS_AUTHENTICATION_REQUIRED", "Configure AWS credentials.", org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE));
+        mockMvc.perform(get("/api/v1/cloud/costs/monthly"))
+            .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("AWS_AUTHENTICATION_REQUIRED"))
+            .andExpect(jsonPath("$.error").value("Configure AWS credentials."));
+
+        when(cloudCosts.monthly("EUR", null, null)).thenThrow(new UnsupportedBillingCurrencyException("EUR", "USD"));
+        mockMvc.perform(get("/api/v1/cloud/costs/monthly").param("currency", "EUR"))
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("UNSUPPORTED_CURRENCY"))
+            .andExpect(jsonPath("$.actualCurrency").value("USD"));
     }
 
     @Test

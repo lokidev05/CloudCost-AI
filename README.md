@@ -10,13 +10,32 @@ A local-first cloud cost analytics dashboard. This repository includes:
 - Provider-based cloud cost analytics with a deterministic AWS-shaped demo dataset
 - Docker Compose for PostgreSQL and the application stack
 
-> Demo data is synthetic. This project does not connect to an AWS account or represent actual cloud charges. AWS integration can be added later using read-only credentials and the AWS Cost Explorer API.
+> Demo data is synthetic. AWS Cost Explorer is optional and is used only when `BILLING_PROVIDER=aws`; the app never claims a connection until an authenticated Cost Explorer request succeeds.
 
-## Cloud billing demo provider (Phase 4)
+## Cloud billing providers
 
-`BILLING_PROVIDER` defaults to `demo`. The cloud billing APIs use a deterministic synthetic provider with 12 months of USD entries for EC2, S3, RDS, Lambda, CloudFront, EBS, VPC, and ECS. Entries include regions and usage categories, and an intentional EC2 increase to demonstrate anomaly reporting. This is fictional data; no AWS account, credentials, SDK calls, or network connection are used. Changing `BILLING_PROVIDER` does not enable AWS; the active provider remains visibly reported as `demo` until a real implementation is built.
+`BILLING_PROVIDER` defaults to `demo`. Demo mode uses deterministic synthetic AWS-shaped data and needs no AWS account, credentials, SDK client, or network request. `BILLING_PROVIDER=aws` selects the real AWS Cost Explorer provider; missing or rejected credentials never fall back to demo. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for AWS setup, restricted IAM policy, currency behavior, and operational details.
 
-Cloud endpoints are documented in [docs/API.md](docs/API.md), architecture and the future AWS plan are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Dashboard cloud charts and metrics are fetched from these endpoints. Existing CSV analytics, budgets, and billing records remain available.
+AWS API results are fetched on demand and cached for 15 minutes to limit Cost Explorer calls. `UnblendedCost` is used. The AWS-reported currency is preserved; unsupported requested currencies return HTTP 422 and are never converted. `/cloud/providers` reports `AWS_AUTHENTICATION_REQUIRED` until a request succeeds and `AWS_CONNECTED` only after a real successful response.
+
+The safe, non-secret configuration template is [.env.example](.env.example). Copy it to `.env` if desired; never put credentials in `.env` or source control. Local AWS CLI profiles are read by the SDK when the backend runs locally. For Compose, pass temporary environment credentials or mount the AWS config files read-only yourself; Compose does not mount a home-directory credential folder by default.
+
+### Configure local AWS access
+
+1. In AWS Billing and Cost Management, open Cost Explorer once to enable it for the account. Its initial cost data can take time to populate.
+2. Create a restricted IAM identity/role with only `ce:GetCostAndUsage`. A sample policy and optional Billing View scoping are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+3. Prefer IAM Identity Center or another short-lived profile:
+
+   ```powershell
+   aws configure sso --profile cloudcost-readonly
+   aws sso login --profile cloudcost-readonly
+   ```
+
+4. Start the backend with `BILLING_PROVIDER=aws`, `AWS_PROFILE=cloudcost-readonly`, and `AWS_REGION=us-east-1`. Leave `AWS_PROFILE` unset to use the SDK default credential chain (environment credentials, web identity, shared profile, ECS or EC2 role credentials).
+5. Select **Test AWS access** in the dashboard. A successful request changes status to `AWS_CONNECTED`; missing credentials and permission failures are shown without substituting demo costs.
+6. To switch back, set `BILLING_PROVIDER=demo` and restart the backend.
+
+Live AWS validation is an explicit manual step and was not run as part of the automated test suite.
 
 ## Requirements
 - Java 17+
@@ -99,6 +118,8 @@ Uploads must be UTF-8 CSVs no larger than 10 MB and 50,000 data rows. Required h
 - `GET /api/v1/analytics/anomalies`
 - `GET /api/v1/analytics/forecast`
 - `GET /api/v1/insights`
+- `GET /api/v1/cloud/providers`
+- `GET /api/v1/cloud/costs/overview`, `/monthly`, `/daily`, `/services`, `/regions`, `/insights`
 - `GET /api/v1/budgets`
 - `POST /api/v1/budgets`
 - `PUT /api/v1/budgets/{id}`
@@ -121,6 +142,7 @@ Run the frontend production build:
 cd frontend
 npm ci
 npm.cmd run build
+npm.cmd test
 ```
 
 Validate Compose from the repository root:
@@ -138,10 +160,10 @@ For PostgreSQL-backed integration checks, start the Compose stack and exercise `
 - Insights are generated from local rules. No external LLM is called.
 - Schema changes currently use Hibernate `ddl-auto: update`; no versioned migration tool is included.
 - The H2 integration test covers JPA/service persistence behavior; PostgreSQL runtime behavior is checked through Docker Compose.
-- Authentication, multi-tenancy, production-grade authorization, cloud-provider credential management, and live AWS billing ingestion are not included in this MVP.
+- Authentication, multi-tenancy, and production-grade authorization are not included in this MVP. AWS credentials are resolved only by the backend AWS SDK and never sent by the frontend.
 - Do not put cloud credentials or API keys in source control.
 
 ## Suggested next steps
 1. Import your own sanitized billing CSV.
 2. Add authentication and workspace ownership before exposing it publicly.
-3. Implement AWS Cost Explorer integration using a dedicated read-only IAM role.
+3. Add account/workspace isolation before exposing cost data to multiple users.

@@ -52,5 +52,11 @@ public class DemoBillingProvider implements BillingProvider {
     @Override public String id() { return "demo"; }
     @Override public String displayName() { return "Demo billing provider"; }
     @Override public boolean simulated() { return true; }
-    @Override public List<CloudCostEntry> entries() { return entries; }
+    public List<CloudCostEntry> entries() { return entries; }
+    @Override public BillingQueryResult query(BillingQuery query) {
+        List<CloudCostEntry> matches = entries.stream()
+            .filter(row -> !row.date().isBefore(query.startInclusive()) && row.date().isBefore(query.endExclusive())).toList();
+        return new BillingQueryResult(matches, "USD");
+    }
+    @Override public ProviderStatus status() { return new ProviderStatus("DEMO_ACTIVE", "Synthetic demo billing data is active."); }
 }

@@ -3,6 +3,10 @@ server:
 cloudcost:
   billing:
     provider: ${BILLING_PROVIDER:demo}
+  aws:
+    region: ${AWS_REGION:us-east-1}
+    profile: ${AWS_PROFILE:}
+    billing-view-arn: ${AWS_BILLING_VIEW_ARN:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 spring:
