@@ -36,6 +36,11 @@ export type ImportResult = {
   errorsTruncated?: boolean
   message: string
 }
+export type CloudEnvelope<T> = { provider: string; simulated: boolean; currency: string; from: string | null; to: string | null; data: T }
+export type CloudOverview = { totalSpend: number; recordCount: number; currentMonthSpend: number; previousMonthSpend: number; percentageChange: number }
+export type CloudPoint = { month?: string; date?: string; cost: number }
+export type CloudDimension = { service?: string; region?: string; cost: number }
+export type CloudInsight = { type: string; service?: string; currentSpend?: number; previousSpend?: number; increasePercent?: number; nextMonth?: string; predictedSpend?: number; method?: string }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
@@ -63,6 +68,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  cloudProviders: () => request<{activeProvider:string;displayName:string;simulated:boolean;configuredProvider:string}>('/cloud/providers'),
+  cloudOverview: (currency:string) => request<CloudEnvelope<CloudOverview>>(`/cloud/costs/overview?currency=${encodeURIComponent(currency)}`),
+  cloudMonthly: (currency:string) => request<CloudEnvelope<CloudPoint[]>>(`/cloud/costs/monthly?currency=${encodeURIComponent(currency)}`),
+  cloudServices: (currency:string) => request<CloudEnvelope<CloudDimension[]>>(`/cloud/costs/services?currency=${encodeURIComponent(currency)}`),
+  cloudRegions: (currency:string) => request<CloudEnvelope<CloudDimension[]>>(`/cloud/costs/regions?currency=${encodeURIComponent(currency)}`),
+  cloudDaily: (currency:string) => request<CloudEnvelope<CloudPoint[]>>(`/cloud/costs/daily?currency=${encodeURIComponent(currency)}`),
+  cloudInsights: (currency:string) => request<CloudEnvelope<CloudInsight[]>>(`/cloud/costs/insights?currency=${encodeURIComponent(currency)}`),
   currencies: () => request<string[]>('/analytics/currencies'),
   overview: (currency: string) => request<Overview>(`/dashboard/overview?currency=${encodeURIComponent(currency)}`),
   monthly: (currency: string) => request<MonthlySpend[]>(`/analytics/monthly?currency=${encodeURIComponent(currency)}`),

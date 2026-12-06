@@ -4,6 +4,7 @@ import com.cloudcost.dto.BudgetRequest;
 import com.cloudcost.model.*;
 import com.cloudcost.repository.BillingRecordRepository;
 import com.cloudcost.service.*;
+import com.cloudcost.cloud.BillingProviderService;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -12,6 +13,8 @@ import jakarta.validation.constraints.Pattern;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.*;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import javax.sql.DataSource;
 
 @RestController
@@ -23,10 +26,12 @@ public class ApiController {
     private final BillingService billingService;
     private final AnalyticsService analytics;
     private final DataSource dataSource;
+    private final BillingProviderService cloudCosts;
     public ApiController(BillingRecordRepository billing, BudgetService budgets,
-                         BillingService billingService, AnalyticsService analytics, DataSource dataSource) {
+                         BillingService billingService, AnalyticsService analytics, DataSource dataSource, BillingProviderService cloudCosts) {
         this.billing=billing; this.budgets=budgets; this.billingService=billingService;
         this.analytics=analytics; this.dataSource=dataSource;
+        this.cloudCosts=cloudCosts;
     }
     @GetMapping("/health") public ResponseEntity<Map<String,String>> health() {
         try (var connection = dataSource.getConnection()) {
@@ -38,6 +43,13 @@ public class ApiController {
         }
     }
     @GetMapping("/analytics/currencies") public List<String> currencies(){return analytics.currencies();}
+    @GetMapping("/cloud/providers") public Map<String,Object> cloudProviders(){return cloudCosts.providers();}
+    @GetMapping("/cloud/costs/overview") public Map<String,Object> cloudOverview(@RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to){return cloudCosts.overview(currency,from,to);}
+    @GetMapping("/cloud/costs/monthly") public Map<String,Object> cloudMonthly(@RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to){return cloudCosts.monthly(currency,from,to);}
+    @GetMapping("/cloud/costs/services") public Map<String,Object> cloudServices(@RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to){return cloudCosts.services(currency,from,to);}
+    @GetMapping("/cloud/costs/regions") public Map<String,Object> cloudRegions(@RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to){return cloudCosts.regions(currency,from,to);}
+    @GetMapping("/cloud/costs/daily") public Map<String,Object> cloudDaily(@RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to){return cloudCosts.daily(currency,from,to);}
+    @GetMapping("/cloud/costs/insights") public Map<String,Object> cloudInsights(@RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to){return cloudCosts.insights(currency,from,to);}
     @GetMapping("/dashboard/overview") public Map<String,Object> overview(
         @RequestParam(defaultValue="USD") @Pattern(regexp="[A-Za-z]{3}") String currency){return analytics.overview(currency);}
     @GetMapping("/analytics/monthly") public List<Map<String,Object>> monthly(

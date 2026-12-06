@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ChangeEvent } from 'react'
 import { Activity, AlertTriangle, ArrowDownToLine, Cloud, DollarSign, Gauge, Lightbulb, RefreshCw, ShieldCheck, Upload, Wallet } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type Anomaly, type BillingRecord, type Budget, type Forecast, type Insight, type MonthlySpend, type Overview, type ServiceSpend } from './api'
+import { api, type Anomaly, type BillingRecord, type Budget, type Forecast, type Insight, type MonthlySpend, type Overview, type ServiceSpend, type CloudEnvelope, type CloudOverview, type CloudPoint, type CloudDimension, type CloudInsight } from './api'
 
 const COLORS = ['#8b7cff', '#42c7b7', '#f4b45f', '#ef718b', '#5da7f5']
 const money = (amount: number, currency = 'USD') => {
@@ -28,6 +28,13 @@ export default function App() {
   const [budgetName, setBudgetName] = useState('Monthly cloud budget')
   const [budgetLimit, setBudgetLimit] = useState('500')
   const [editingBudget, setEditingBudget] = useState<number | null>(null)
+  const [cloudOverview, setCloudOverview] = useState<CloudEnvelope<CloudOverview> | null>(null)
+  const [cloudMonthly, setCloudMonthly] = useState<CloudEnvelope<CloudPoint[]> | null>(null)
+  const [cloudDaily, setCloudDaily] = useState<CloudEnvelope<CloudPoint[]> | null>(null)
+  const [cloudServices, setCloudServices] = useState<CloudEnvelope<CloudDimension[]> | null>(null)
+  const [cloudRegions, setCloudRegions] = useState<CloudEnvelope<CloudDimension[]> | null>(null)
+  const [cloudInsights, setCloudInsights] = useState<CloudEnvelope<CloudInsight[]> | null>(null)
+  const [cloudProvider, setCloudProvider] = useState<{activeProvider:string;displayName:string;simulated:boolean} | null>(null)
 
   async function load(requestedCurrency?: string) {
     setBusy(true)
@@ -39,9 +46,12 @@ export default function App() {
         ? requestedCurrency
         : available.includes(currency) ? currency : available.includes('USD') ? 'USD' : available[0] || 'USD'
       setCurrency(chosen)
-      const [nextOverview, nextMonthly, nextServices, nextAnomalies, nextForecast, nextInsights, nextBudgets, nextRecords] = await Promise.all([
+      const [nextOverview, nextMonthly, nextServices, nextAnomalies, nextForecast, nextInsights, nextBudgets, nextRecords,
+        providerInfo, cloudOverviewData, cloudMonthlyData, cloudServiceData, cloudRegionData, cloudDailyData, cloudInsightData] = await Promise.all([
         api.overview(chosen), api.monthly(chosen), api.services(chosen), api.anomalies(chosen),
         api.forecast(chosen), api.insights(chosen), api.budgets(), api.records(),
+        api.cloudProviders(), api.cloudOverview(chosen), api.cloudMonthly(chosen), api.cloudServices(chosen),
+        api.cloudRegions(chosen), api.cloudDaily(chosen), api.cloudInsights(chosen),
       ])
       setOverview(nextOverview)
       setMonthly(nextMonthly)
@@ -51,6 +61,13 @@ export default function App() {
       setInsights(nextInsights)
       setBudgets(nextBudgets)
       setRecords(nextRecords)
+      setCloudProvider(providerInfo)
+      setCloudOverview(cloudOverviewData)
+      setCloudMonthly(cloudMonthlyData)
+      setCloudServices(cloudServiceData)
+      setCloudRegions(cloudRegionData)
+      setCloudDaily(cloudDailyData)
+      setCloudInsights(cloudInsightData)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load dashboard data.')
     } finally {
@@ -136,6 +153,18 @@ export default function App() {
       </header>
       {error && <div className="error" role="alert"><AlertTriangle size={18}/>{error}</div>}
       <div className="demoNotice"><span className="dot"/> DEMO DATA <span>Figures are synthetic examples, not live provider charges.</span></div>
+      <section className="panel cloudPanel"><div className="panelHead"><div><h2>AWS cost integration · {cloudProvider?.displayName || 'Demo provider'}</h2><p>{cloudProvider?.simulated ? 'SIMULATED DATA · No AWS account connected' : 'Provider status unavailable'}</p></div><span className="pill">{cloudProvider?.activeProvider?.toUpperCase() || 'DEMO'}</span></div>
+        <div className="cloudTotal"><span>Total cloud spend · {currency}</span><b>{money(cloudOverview?.data.totalSpend ?? 0,currency)}</b><small>{cloudOverview?.data.percentageChange ?? 0}% month over month · current {money(cloudOverview?.data.currentMonthSpend ?? 0,currency)}</small></div>
+      </section>
+      <section className="grid2">
+        <div className="panel"><div className="panelHead"><div><h2>Cloud monthly trend</h2><p>12 months · demo provider</p></div></div>{cloudMonthly?.data.length ? <div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={cloudMonthly.data}><CartesianGrid strokeDasharray="3 3" stroke="#252c40"/><XAxis dataKey="month" stroke="#7f8aa3"/><YAxis stroke="#7f8aa3"/><Tooltip formatter={(value:unknown)=>money(Number(value),currency)}/><Area type="monotone" dataKey="cost" stroke="#42c7b7" fill="#42c7b733"/></AreaChart></ResponsiveContainer></div>:<div className="empty">No cloud monthly data.</div>}</div>
+        <div className="panel"><div className="panelHead"><div><h2>Cloud services</h2><p>Reconciles to cloud total</p></div></div>{cloudServices?.data.length ? <div className="legend">{cloudServices.data.map((row,index)=><div key={row.service}><i style={{background:COLORS[index%COLORS.length]}}/>{row.service}<b>{money(row.cost,currency)}</b></div>)}</div>:<div className="empty">No cloud service data.</div>}</div>
+      </section>
+      <section className="grid2">
+        <div className="panel"><div className="panelHead"><div><h2>Regional spend</h2><p>By AWS region</p></div></div>{cloudRegions?.data.length ? <div className="legend">{cloudRegions.data.map((row,index)=><div key={row.region}><i style={{background:COLORS[index%COLORS.length]}}/>{row.region}<b>{money(row.cost,currency)}</b></div>)}</div>:<div className="empty">No region data.</div>}</div>
+        <div className="panel"><div className="panelHead"><div><h2>Daily cloud spend</h2><p>Representative daily entries</p></div></div>{cloudDaily?.data.length ? <div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={cloudDaily.data}><CartesianGrid strokeDasharray="3 3" stroke="#252c40"/><XAxis dataKey="date" stroke="#7f8aa3"/><YAxis stroke="#7f8aa3"/><Tooltip formatter={(value:unknown)=>money(Number(value),currency)}/><Area type="monotone" dataKey="cost" stroke="#f4b45f" fill="#f4b45f33"/></AreaChart></ResponsiveContainer></div>:<div className="empty">No daily data.</div>}</div>
+      </section>
+      <section className="panel"><div className="panelHead"><div><h2>Cloud cost insights</h2><p>Illustrative anomaly signals and trend estimate</p></div></div>{cloudInsights?.data.length ? cloudInsights.data.map((item,index)=><div className="insight" key={`${item.type}-${index}`}><span className={item.type==='ANOMALY'?'warning':'info'}>{item.type==='ANOMALY'?'!':'i'}</span><div><b>{item.type==='ANOMALY'?`${item.service} spending anomaly`: `Forecast · ${item.nextMonth}`}</b><p>{item.type==='ANOMALY'?`Increased ${item.increasePercent}% month over month.`:`${money(item.predictedSpend ?? 0,currency)} · ${item.method}`}</p></div></div>):<div className="empty">No cloud insights yet.</div>}</section>
       {busy && !overview && <div className="infoState" role="status">Loading dashboard data…</div>}
       <section className="stats">
         <Stat icon={<DollarSign/>} label="Current month spend" value={overview ? money(overview.currentMonthSpend, currency) : '—'} note="Calendar month in selected currency"/>

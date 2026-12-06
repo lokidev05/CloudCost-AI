@@ -12,7 +12,21 @@ Spring Boot REST API
           |
           v
       PostgreSQL
+
+Cloud cost analytics are a separate provider-backed path:
+React dashboard -> /api/v1/cloud/costs/* -> BillingProviderService -> BillingProvider
+                                                         -> DemoBillingProvider (default)
 ```
+
+## Phase 4 cloud provider boundary
+- `BillingProvider` supplies normalized `CloudCostEntry` values. Analytics and API response shaping live in `BillingProviderService`, not the provider.
+- `DemoBillingProvider` is deterministic synthetic AWS-shaped data. It is in-memory and is never inserted into PostgreSQL, so restarts cannot duplicate it.
+- `BILLING_PROVIDER` defaults to `demo`. At this phase, only demo is implemented. Selecting another value does not create an AWS connection; responses identify the active provider as demo and report the configured value.
+- Cloud responses carry provider, simulated status, currency and optional date bounds. Different currencies are filtered before aggregation; no conversion occurs. Date ranges are inclusive and invalid reversed ranges return HTTP 400.
+- Monthly and service totals use the same normalized entries, so service breakdowns reconcile. The EC2 increase is deliberately synthetic. Forecasts are illustrative linear average-change estimates and are not AWS predictions.
+
+## Future AWS Cost Explorer implementation
+Implement a separate `AwsCostExplorerProvider` behind `BillingProvider`, with explicit enablement and no silent fallback that could be mistaken for live data. Use the AWS SDK Cost Explorer `GetCostAndUsage` operation with `DAILY` or `MONTHLY` granularity and group by `SERVICE`, `REGION`, and optionally `USAGE_TYPE`; normalize results to `CloudCostEntry` while retaining the response currency. The operation's start date is inclusive and end date exclusive, so translate the app's inclusive `to` date to the next day. Cost Explorer uses its own service endpoint/SDK region configuration, distinct from the regions returned as cost dimensions; confirm the SDK endpoint region against AWS's current [API reference](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html) at implementation time. Use workload identity/instance or task roles, or an externally supplied assumed role; never store static access keys in the app. A least-privilege policy should grant `ce:GetCostAndUsage` (and only add other Cost Explorer read actions when needed; see the [AWS service authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ce.html)). Bound date windows, paginate where supported, cache requests, apply bounded retries with backoff for throttling/transient failures, and return explicit provider errors. Cost Explorer data refreshes at least daily, and current-period data may be delayed or revised; the UI should show the retrieval window and never call provisional totals final. See AWS's [data freshness guidance](https://docs.aws.amazon.com/cost-management/latest/userguide/ce-exploring-data.html). Cost Explorer API requests are chargeable per paginated request, so caching and bounded query volume matter.
 
 ## Data flow
 1. Billing CSV is uploaded to `POST /api/v1/billing/import`.

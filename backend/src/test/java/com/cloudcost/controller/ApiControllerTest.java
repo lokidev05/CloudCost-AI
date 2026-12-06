@@ -4,6 +4,7 @@ import com.cloudcost.repository.BillingRecordRepository;
 import com.cloudcost.model.Budget;
 import com.cloudcost.model.BillingRecord;
 import com.cloudcost.service.AnalyticsService;
+import com.cloudcost.cloud.BillingProviderService;
 import com.cloudcost.service.BillingService;
 import com.cloudcost.service.BudgetService;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,9 @@ class ApiControllerTest {
     private AnalyticsService analytics;
 
     @MockBean
+    private BillingProviderService cloudCosts;
+
+    @MockBean
     private DataSource dataSource;
 
     @Test
@@ -61,6 +65,17 @@ class ApiControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0]").value("EUR"))
             .andExpect(jsonPath("$[1]").value("USD"));
+    }
+
+    @Test
+    void exposesClearlySimulatedCloudProviderAndCosts() throws Exception {
+        when(cloudCosts.providers()).thenReturn(Map.of("activeProvider", "demo", "simulated", true));
+        when(cloudCosts.overview("USD", null, null)).thenReturn(Map.of("provider", "demo", "simulated", true,
+            "currency", "USD", "data", Map.of("totalSpend", new BigDecimal("10.00"))));
+        mockMvc.perform(get("/api/v1/cloud/providers")).andExpect(status().isOk()).andExpect(jsonPath("$.simulated").value(true));
+        mockMvc.perform(get("/api/v1/cloud/costs/overview")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.provider").value("demo")).andExpect(jsonPath("$.data.totalSpend").value(10));
+        verify(cloudCosts).overview("USD", null, null);
     }
 
     @Test

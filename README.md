@@ -7,9 +7,16 @@ A local-first cloud cost analytics dashboard. This repository includes:
 - React + TypeScript + Vite dashboard
 - Service/monthly analytics, budget tracking, anomaly detection and basic forecasting
 - Rule-based AI-style insights (no paid API required)
+- Provider-based cloud cost analytics with a deterministic AWS-shaped demo dataset
 - Docker Compose for PostgreSQL and the application stack
 
 > Demo data is synthetic. This project does not connect to an AWS account or represent actual cloud charges. AWS integration can be added later using read-only credentials and the AWS Cost Explorer API.
+
+## Cloud billing demo provider (Phase 4)
+
+`BILLING_PROVIDER` defaults to `demo`. The cloud billing APIs use a deterministic synthetic provider with 12 months of USD entries for EC2, S3, RDS, Lambda, CloudFront, EBS, VPC, and ECS. Entries include regions and usage categories, and an intentional EC2 increase to demonstrate anomaly reporting. This is fictional data; no AWS account, credentials, SDK calls, or network connection are used. Changing `BILLING_PROVIDER` does not enable AWS; the active provider remains visibly reported as `demo` until a real implementation is built.
+
+Cloud endpoints are documented in [docs/API.md](docs/API.md), architecture and the future AWS plan are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Dashboard cloud charts and metrics are fetched from these endpoints. Existing CSV analytics, budgets, and billing records remain available.
 
 ## Requirements
 - Java 17+

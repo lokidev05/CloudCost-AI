@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
@@ -24,8 +26,11 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
     properties = {
         "spring.datasource.url=jdbc:h2:mem:cloudcost_phase3;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
@@ -33,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop"
     })
+@AutoConfigureMockMvc
 class DatabasePersistenceIntegrationTest {
 
     @Autowired private BillingRecordRepository records;
@@ -41,6 +47,7 @@ class DatabasePersistenceIntegrationTest {
     @Autowired private DataSeeder seeder;
     @Autowired private BillingService billingService;
     @Autowired private BudgetService budgetService;
+    @Autowired private MockMvc mockMvc;
 
     @BeforeEach
     void resetDisposableDatabase() {
@@ -89,5 +96,15 @@ class DatabasePersistenceIntegrationTest {
         assertEquals("Updated", budgets.findById(created.getId()).orElseThrow().getName());
         budgetService.delete(created.getId());
         assertEquals(false, budgets.existsById(created.getId()));
+    }
+
+    @Test
+    void cloudCostApiUsesDemoProviderEndToEndWithoutAwsCredentials() throws Exception {
+        mockMvc.perform(get("/api/v1/cloud/providers"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.activeProvider").value("demo"))
+            .andExpect(jsonPath("$.simulated").value(true));
+        mockMvc.perform(get("/api/v1/cloud/costs/services").param("currency", "USD"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.provider").value("demo"))
+            .andExpect(jsonPath("$.simulated").value(true)).andExpect(jsonPath("$.data.length()").value(8));
     }
 }
