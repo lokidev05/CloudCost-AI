@@ -17,6 +17,10 @@ Cloud cost analytics are a separate provider-backed path:
 React dashboard -> /api/v1/cloud/costs/* -> BillingProviderService -> BillingProvider
                                                          -> DemoBillingProvider (default)
                                                          -> AwsCostExplorerProvider (only when explicitly selected)
+
+AI usage governance is a separate domain and storage path:
+authorized telemetry/billing sources -> /api/v1/ai/* -> AiUsageIngestionService -> ai_* tables
+                                                                                    -> future provider-independent analytics
 ```
 
 ## Phase 4 cloud provider boundary
@@ -36,6 +40,18 @@ React dashboard -> /api/v1/cloud/costs/* -> BillingProviderService -> BillingPro
 - Cost Explorer returns the currency in each `MetricValue.Unit`. The provider retains it and refuses to add mixed units. If the requested `currency` differs from the AWS unit, the endpoint returns HTTP 422 with both codes; there is no exchange-rate conversion. When AWS returns no unit for an empty period, the response's `currency` is null rather than an invented value.
 - Successful query results are cached by date range, granularity and grouping for 15 minutes; this coalesces duplicate concurrent dashboard requests and limits chargeable Cost Explorer calls. SDK standard retries are bounded to the standard attempt count, with 8-second attempt and 25-second whole-call timeouts. Errors are converted to safe app messages; logs exclude AWS response details and credentials.
 - Connection states include `AWS_AUTHENTICATION_REQUIRED`, `AWS_CONFIGURED`, `AWS_CONNECTED`, `AWS_ACCESS_DENIED`, `AWS_REQUEST_INVALID`, and `AWS_UNAVAILABLE`. Authentication, permissions, validation, throttling and transport errors do not fall back to demo.
+
+## Phase 1 AI usage foundation
+
+- AI governance is isolated under `com.cloudcost.aiusage` and uses additive `ai_*` tables created by Flyway. Existing billing, budget, and AWS tables are not migrated or repurposed. Flyway baselines a pre-existing Hibernate-managed database at version 0, then applies the first additive migration.
+- `/api/v1/ai/**` requires the bearer token whose SHA-256 hex verifier is configured as `AI_INGESTION_TOKEN_SHA256`. Compose receives only the verifier; the original token is supplied separately to the collector and compared in constant time. The token is never persisted in the database, logged, or returned by an API. It maps the request to the single configured `AI_INGESTION_WORKSPACE_ID`; request bodies cannot choose a workspace. This is an initial single-workspace ownership boundary, not a multi-user identity system. Generate a high-entropy token and deliver it to the collector through a secrets manager.
+- Batch endpoints accept normalized usage events, cost observations, allowance observations, and subscription fee observations separately. A database unique constraint on workspace, source, and source event/observation ID prevents duplicate records. Repeated events are acknowledged as duplicates. Unique database constraints remain authoritative under concurrent requests.
+- The usage schema stores token categories, model, timestamp, duration, outcome, and source/provider identifiers. It has no prompt, response, tool content, API key, or OAuth token fields. Source-event IDs must be UUIDs; do not place secrets or user content in identifiers.
+- Effective-dated model pricing snapshots retain unit, currency, token category, and source reference. Estimated cost observations must reference a snapshot from the same workspace/provider and remain separate from provider-billed cost observations. Phase 1 records estimates but does not compute them. Allowance observations store provenance and optional reset timestamps, but those values are source assertions and are not verified by this foundation. No provider quota adapter is implemented, and no Claude subscription allowance is claimed as supported.
+- Subscription fee observations have their own table and API, separate from request-level or provider-billed API costs. Fee and allowance values preserve their source provenance; neither is populated with synthetic data.
+- Source status reports `RECEIVING`, last accepted batch time, last event time, and age since the last batch. It does not infer a stale threshold because source reporting cadence is provider-specific. A successful ingest indicates only that this ingestion endpoint received data, not that credentials to a provider were validated.
+- `AiTelemetrySourceAdapter`, `AiPricingSourceAdapter`, `AiBillingSourceAdapter`, and `AiSubscriptionSourceAdapter` define future independent collection capabilities. Phase 1 adds no concrete provider adapter; Claude Code collection is Phase 2.
+- Cost observations are not interchangeable with token usage or subscription fees. An estimated subscription value is not implemented and must not be reported as cash savings.
 
 ### Local configuration and IAM
 

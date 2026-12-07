@@ -1,0 +1,3 @@
+package com.cloudcost.aiusage;
+
+public enum AiSourceCapability { USAGE_EVENTS, PRICING_SNAPSHOTS, COST_OBSERVATIONS, SUBSCRIPTION_ALLOWANCE, SUBSCRIPTION_FEES }

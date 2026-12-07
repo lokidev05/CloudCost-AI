@@ -8,6 +8,7 @@ A local-first cloud cost analytics dashboard. This repository includes:
 - Service/monthly analytics, budget tracking, anomaly detection and basic forecasting
 - Rule-based AI-style insights (no paid API required)
 - Provider-based cloud cost analytics with a deterministic AWS-shaped demo dataset
+- Provider-independent AI usage ingestion foundation (Phase 1; provider telemetry connectors are not yet included)
 - Docker Compose for PostgreSQL and the application stack
 
 > Demo data is synthetic. AWS Cost Explorer is optional and is used only when `BILLING_PROVIDER=aws`; the app never claims a connection until an authenticated Cost Explorer request succeeds.
@@ -18,7 +19,11 @@ A local-first cloud cost analytics dashboard. This repository includes:
 
 AWS API results are fetched on demand and cached for 15 minutes to limit Cost Explorer calls. `UnblendedCost` is used. The AWS-reported currency is preserved; unsupported requested currencies return HTTP 422 and are never converted. `/cloud/providers` reports `AWS_AUTHENTICATION_REQUIRED` until a request succeeds and `AWS_CONNECTED` only after a real successful response.
 
-The safe, non-secret configuration template is [.env.example](.env.example). Copy it to `.env` if desired; never put credentials in `.env` or source control. Local AWS CLI profiles are read by the SDK when the backend runs locally. For Compose, pass temporary environment credentials or mount the AWS config files read-only yourself; Compose does not mount a home-directory credential folder by default.
+The safe configuration template is [.env.example](.env.example). Copy it to `.env` if desired; never put provider credentials or the AI ingestion token in source control. Local AWS CLI profiles are read by the SDK when the backend runs locally. Docker Compose mounts the backend's host `.aws` folder read-only at `/aws`. The frontend receives no AWS or AI ingestion credentials.
+
+### AI usage ingestion foundation
+
+Phase 1 adds authenticated, workspace-scoped batch endpoints for normalized token usage, distinct cost observations, and explicitly sourced subscription allowance observations. Configure `AI_INGESTION_TOKEN_SHA256` with the lowercase SHA-256 hex digest of a cryptographically random bearer token of at least 32 characters, plus `AI_INGESTION_WORKSPACE_ID`; send the original token only from the collector. The backend receives only the verifier, and AI endpoints are disabled while it is unset. Do not use an LLM provider credential as the ingestion token. No Claude Code collector, prompt optimization, or quota connector is included yet. See [docs/API.md](docs/API.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Configure local AWS access
 

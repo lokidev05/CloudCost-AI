@@ -27,6 +27,45 @@ The backend host port can be changed with `BACKEND_HOST_PORT` in Docker Compose;
 | PUT | `/budgets/{id}` | Replace a budget's name, limit, and currency |
 | DELETE | `/budgets/{id}` | Delete a budget |
 
+## AI usage foundation (Phase 1)
+
+All `/ai/*` endpoints require `Authorization: Bearer <collector-token>`. Configure `AI_INGESTION_TOKEN_SHA256` as the lowercase or uppercase 64-character SHA-256 hex digest of the UTF-8 bytes of a cryptographically random bearer token at least 32 characters long. Give the original bearer token to the collector through a secret manager; only its digest is passed to the backend, and the digest itself cannot be used as a bearer credential. The backend maps an accepted token to the configured `AI_INGESTION_WORKSPACE_ID`; callers cannot select another workspace. When the digest is unset, AI endpoints return `503 AI_INGESTION_NOT_CONFIGURED`; an invalid or missing token returns `401 AI_INGESTION_UNAUTHORIZED`. Do not use a provider API key or OAuth token as this ingestion token.
+
+Batch endpoints accept at most 500 records and are atomic for validation failures. IDs are source-generated UUIDs and must be stable across delivery retries. Duplicate records are not stored again and are reported in the response. Example usage event:
+
+```json
+{
+  "providerId": "example-provider",
+  "sourceId": "approved-collector",
+  "events": [{
+    "occurredAt": "2026-12-07T12:00:00Z",
+    "eventId": "6b4b3b2a-6bb8-4a69-8dce-a7d8e219cb64",
+    "modelId": "model-name",
+    "inputTokens": 120,
+    "outputTokens": 40,
+    "cachedInputTokens": 20,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 0,
+    "durationMs": 850,
+    "outcome": "SUCCESS"
+  }]
+}
+```
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/ai/usage-events/batch` | Ingest normalized token/request telemetry; contains no prompt or response fields |
+| POST | `/ai/pricing-snapshots/batch` | Record source-cited, effective-dated model pricing snapshots |
+| GET | `/ai/pricing-snapshots` | List pricing snapshots for the configured workspace |
+| POST | `/ai/cost-observations/batch` | Ingest `ESTIMATED` or `PROVIDER_BILLED` cost observations separately from usage events |
+| POST | `/ai/allowance-observations/batch` | Store a source-asserted allowance snapshot with explicit provenance; not proof of a supported provider quota API |
+| POST | `/ai/subscription-fee-observations/batch` | Store a separate subscription fee observation; never combine with API request costs |
+| GET | `/ai/sources` | List source receipt status and last successful batch/event timestamps for the configured workspace |
+
+Batch success returns `providerId`, `sourceId`, `received`, `accepted`, and `duplicates`. `ESTIMATED` costs require a previously ingested pricing snapshot for the same workspace and provider; the snapshot includes model, token category, unit, currency, effective period, and source reference. The ingestion service does not calculate estimated cost amounts in Phase 1. A cost may reference a usage event only within the configured workspace and provider. Currency codes are normalized to uppercase but no conversion is performed. Allowance `resetsAt` is optional and is accepted only as a value provided by the source or explicitly entered by an operator; the backend does not infer resets or plan quotas. Subscription fee observations are separate from API cost observations and record their provenance; they do not establish plan entitlement, quota, or potential savings.
+
+`/ai/sources` reports `RECEIVING` after an accepted batch and exposes elapsed time since receipt. It does not establish external provider authentication or mark a source stale based on a guessed schedule. No concrete provider connector is included in Phase 1.
+
 Budget names are required (up to 120 characters), monthly limits must be positive with at most two fractional digits, and currency values must be three letters. Create returns `201`, update returns `200`, delete returns `204`, and an unknown budget ID returns `404`.
 
 Budget JSON:
