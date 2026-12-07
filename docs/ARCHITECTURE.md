@@ -39,7 +39,7 @@ React dashboard -> /api/v1/cloud/costs/* -> BillingProviderService -> BillingPro
 
 ### Local configuration and IAM
 
-Configuration uses `BILLING_PROVIDER=demo` by default. AWS mode accepts `AWS_REGION` (default `us-east-1`), optional `AWS_PROFILE`, and optional `AWS_BILLING_VIEW_ARN`. `.env.example` contains only non-secret settings. Prefer AWS IAM Identity Center (`aws configure sso --profile cloudcost-readonly`) or temporary role credentials. Do not use root credentials or commit access keys. Local CLI profiles are available when the backend runs on the host; Compose only receives environment variables and does not mount `~/.aws`.
+Configuration uses `BILLING_PROVIDER=demo` by default. AWS mode accepts `AWS_REGION` (default `us-east-1`), optional `AWS_PROFILE`, and optional `AWS_BILLING_VIEW_ARN`. `.env.example` contains only non-secret settings. Prefer AWS IAM Identity Center (`aws configure sso --profile cloudcost-readonly`) or temporary role credentials. Do not use root credentials or commit access keys. In Docker Compose, the backend mounts the host's `${USERPROFILE}/.aws` directory read-only at `/aws`, and points `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` to the mounted files. The frontend does not receive AWS credential settings.
 
 For the default account Cost Explorer view, start with this single-action read-only identity policy:
 
