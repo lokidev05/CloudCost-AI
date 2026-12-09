@@ -23,7 +23,7 @@ authorized telemetry/billing sources -> /api/v1/ai/* -> AiUsageIngestionService 
                                                                                     -> future provider-independent analytics
 ```
 
-Optional Claude Code adapter: Claude Code OTLP logs -> localhost collector -> durable SQLite retry queue -> authenticated `/api/v1/ai/*` -> the same AI tables. The collector filters usage events and drops content-bearing event types; it does not replace the shared ingestion service.
+Optional Claude Code and Gemini CLI adapters: provider OTLP logs -> loopback-published collector with independently authenticated OTLP ingress -> separate durable SQLite retry queues -> authenticated `/api/v1/ai/*` -> the same AI tables. Each collector filters usage events and drops content-bearing event types; neither replaces the shared ingestion service.
 
 ## Phase 4 cloud provider boundary
 - `BillingProvider` supplies normalized `CloudCostEntry` values. Analytics and API response shaping live in `BillingProviderService`, not the provider.
@@ -52,7 +52,7 @@ Optional Claude Code adapter: Claude Code OTLP logs -> localhost collector -> du
 - Effective-dated model pricing snapshots retain unit, currency, token category, and source reference. Estimated cost observations must reference a snapshot from the same workspace/provider and remain separate from provider-billed cost observations. Phase 1 records estimates but does not compute them. Allowance observations store provenance and optional reset timestamps, but those values are source assertions and are not verified by this foundation. No provider quota adapter is implemented, and no Claude subscription allowance is claimed as supported.
 - Subscription fee observations have their own table and API, separate from request-level or provider-billed API costs. Fee and allowance values preserve their source provenance; neither is populated with synthetic data.
 - Source status reports `RECEIVING`, last accepted batch time, last event time, and age since the last batch. It does not infer a stale threshold because source reporting cadence is provider-specific. A successful ingest indicates only that this ingestion endpoint received data, not that credentials to a provider were validated.
-- `AiTelemetrySourceAdapter`, `AiPricingSourceAdapter`, `AiBillingSourceAdapter`, and `AiSubscriptionSourceAdapter` define future independent collection capabilities. Phase 1 adds no concrete provider adapter; Claude Code collection is Phase 2.
+- `AiTelemetrySourceAdapter`, `AiPricingSourceAdapter`, `AiBillingSourceAdapter`, and `AiSubscriptionSourceAdapter` define future provider-native collection capabilities. The separate Claude Code and Gemini CLI local collectors normalize source telemetry into the existing API; neither is a provider billing API or changes cloud billing.
 - Cost observations are not interchangeable with token usage or subscription fees. An estimated subscription value is not implemented and must not be reported as cash savings.
 
 ### Local configuration and IAM
@@ -86,6 +86,7 @@ Enable Cost Explorer in the AWS Billing and Cost Management console before query
 6. Insights endpoint turns metrics into plain-language recommendations.
 7. Budget API supports list, create, replace, and delete operations.
 8. The optional Claude Code collector normalizes request usage and reported cost into the existing AI batch endpoints. It leaves AWS billing and the shared ingestion foundation intact.
+9. The optional Gemini CLI collector consumes only documented `gemini_cli.api_response` events and normalized token attributes. It derives stable event IDs from local correlation identifiers, sends usage only, and does not infer prices or costs. Its Compose profile and SQLite volume are separate from Claude telemetry and PostgreSQL.
 
 ## Database behavior
 - PostgreSQL persistence is held in the Compose named volume `cloudcost_pgdata`.

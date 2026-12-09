@@ -67,6 +67,24 @@ services:
     depends_on:
       - backend
 
+  gemini-telemetry:
+    profiles: ["gemini-telemetry"]
+    build: ./collector/gemini-cli
+    environment:
+      CLOUDCOST_API_BASE: http://backend:8080/api/v1
+      CLOUDCOST_INGESTION_TOKEN: ${CLOUDCOST_INGESTION_TOKEN:-}
+      GEMINI_COLLECTOR_OTLP_TOKEN: ${GEMINI_OTEL_AUTH_TOKEN:-}
+      GEMINI_COLLECTOR_HOST: 0.0.0.0
+      GEMINI_COLLECTOR_PORT: 4318
+      GEMINI_COLLECTOR_DB: /data/queue.sqlite3
+    ports:
+      - "127.0.0.1:${GEMINI_OTEL_PORT:-4319}:4318"
+    volumes:
+      - gemini_telemetry_queue:/data
+    depends_on:
+      - backend
+
 volumes:
   cloudcost_pgdata:
   claude_telemetry_queue:
+  gemini_telemetry_queue:

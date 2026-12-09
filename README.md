@@ -8,7 +8,7 @@ A local-first cloud cost analytics dashboard. This repository includes:
 - Service/monthly analytics, budget tracking, anomaly detection and basic forecasting
 - Rule-based AI-style insights (no paid API required)
 - Provider-based cloud cost analytics with a deterministic AWS-shaped demo dataset
-- Provider-independent AI usage ingestion foundation with an optional Claude Code OTel collector (Phase 2)
+- Provider-independent AI usage ingestion foundation with optional Claude Code and Gemini CLI OTel collectors
 - Docker Compose for PostgreSQL and the application stack
 
 > Demo data is synthetic. AWS Cost Explorer is optional and is used only when `BILLING_PROVIDER=aws`; the app never claims a connection until an authenticated Cost Explorer request succeeds.
@@ -23,7 +23,7 @@ The safe configuration template is [.env.example](.env.example). Copy it to `.en
 
 ### AI usage ingestion foundation
 
-The shared AI ingestion endpoints accept authenticated, workspace-scoped usage batches, cost observations, pricing snapshots, and explicitly sourced allowance observations. Phase 2 adds the optional Claude Code OTel collector at [collector/claude-code](collector/claude-code/README.md). Configure `AI_INGESTION_TOKEN_SHA256` with the SHA-256 hex digest of a separate random bearer token of at least 32 characters; provide the raw token only to the collector. The backend receives only the verifier, and AI endpoints are disabled while it is unset. Claude Code estimated costs remain `ESTIMATED`; subscription quota tracking is not supported. OpenAI/Codex and Gemini adapters are not included. See [docs/API.md](docs/API.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The shared AI ingestion endpoints accept authenticated, workspace-scoped usage batches, cost observations, pricing snapshots, and explicitly sourced allowance observations. Optional collectors are documented at [collector/claude-code](collector/claude-code/README.md) and [collector/gemini-cli](collector/gemini-cli/README.md). Configure `AI_INGESTION_TOKEN_SHA256` with the SHA-256 hex digest of a separate random bearer token of at least 32 characters; provide the raw token only to a collector. The backend receives only the verifier, and AI endpoints are disabled while it is unset. Claude Code's reported cost remains `ESTIMATED`; Gemini CLI telemetry creates usage events only, with no inferred or fabricated costs. Subscription quota tracking is not supported. See [docs/API.md](docs/API.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Configure local AWS access
 
