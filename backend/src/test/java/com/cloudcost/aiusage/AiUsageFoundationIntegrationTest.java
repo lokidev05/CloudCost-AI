@@ -52,6 +52,22 @@ class AiUsageFoundationIntegrationTest {
             .andExpect(status().isOk());
     }
 
+    @Test void acceptsClaudeCodeSourceReportedEstimatedCostWithoutPricingSnapshot() throws Exception {
+        String json="""
+            {"providerId":"anthropic","sourceId":"claude-code-otel","observations":[
+              {"observedAt":"2026-12-09T12:00:00Z","observationId":"%s","kind":"ESTIMATED",
+               "amount":0.00014,"currency":"USD"}]}
+            """.formatted(UUID.randomUUID());
+        mvc.perform(post("/api/v1/ai/cost-observations/batch").header("Authorization","Bearer "+TEST_TOKEN)
+                .contentType(MediaType.APPLICATION_JSON).content(json))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.accepted").value(1))
+            .andExpect(jsonPath("$.duplicates").value(0));
+        mvc.perform(post("/api/v1/ai/cost-observations/batch").header("Authorization","Bearer "+TEST_TOKEN)
+                .contentType(MediaType.APPLICATION_JSON).content(json))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.accepted").value(0))
+            .andExpect(jsonPath("$.duplicates").value(1));
+    }
+
     @Test void ingestionIsValidatedIdempotentWorkspaceScopedAndKeepsCostClassesSeparate() throws Exception {
         String eventId=UUID.randomUUID().toString();
         String eventJson="""

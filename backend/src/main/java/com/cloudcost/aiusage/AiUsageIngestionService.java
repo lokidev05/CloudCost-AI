@@ -63,8 +63,13 @@ public class AiUsageIngestionService {
             if (!seen.add(id) || costs.existsByWorkspaceIdAndSourceIdAndSourceObservationId(workspaceId,batch.sourceId(),id)) {
                 duplicates++; continue;
             }
-            if (input.kind()==AiCostKind.ESTIMATED && input.pricingSnapshotId()==null)
-                throw new IllegalArgumentException("Estimated cost observations require a pricing snapshot.");
+            // An authenticated source may report an estimate directly (for example, Claude
+            // Code's documented cost_usd field). Such observations remain ESTIMATED and are
+            // attributed to their sourceId; locally calculated estimates still require a snapshot.
+            if (input.kind()==AiCostKind.ESTIMATED && input.pricingSnapshotId()==null &&
+                !(batch.providerId().equals("anthropic") && batch.sourceId().equals("claude-code-otel") &&
+                    input.currency().equalsIgnoreCase("USD")))
+                throw new IllegalArgumentException("Estimated cost observations require a pricing snapshot or a supported source-reported estimate.");
             if (input.kind()==AiCostKind.PROVIDER_BILLED && input.pricingSnapshotId()!=null)
                 throw new IllegalArgumentException("Provider-billed cost observations cannot reference an estimated pricing snapshot.");
             AiPricingSnapshot price=input.pricingSnapshotId()==null?null:pricingSnapshots

@@ -10,3 +10,5 @@ dist/
 !.env.example
 frontend/.vite/
 *.tsbuildinfo
+collector/claude-code/data/
+collector/claude-code/__pycache__/

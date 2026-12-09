@@ -23,6 +23,8 @@ authorized telemetry/billing sources -> /api/v1/ai/* -> AiUsageIngestionService 
                                                                                     -> future provider-independent analytics
 ```
 
+Optional Claude Code adapter: Claude Code OTLP logs -> localhost collector -> durable SQLite retry queue -> authenticated `/api/v1/ai/*` -> the same AI tables. The collector filters usage events and drops content-bearing event types; it does not replace the shared ingestion service.
+
 ## Phase 4 cloud provider boundary
 - `BillingProvider` supplies normalized `CloudCostEntry` values. Analytics and API response shaping live in `BillingProviderService`, not the provider.
 - `DemoBillingProvider` is deterministic synthetic AWS-shaped data. It is in-memory and is never inserted into PostgreSQL, so restarts cannot duplicate it.
@@ -83,6 +85,7 @@ Enable Cost Explorer in the AWS Billing and Cost Management console before query
 5. Anomaly and forecast endpoints calculate results from historical records.
 6. Insights endpoint turns metrics into plain-language recommendations.
 7. Budget API supports list, create, replace, and delete operations.
+8. The optional Claude Code collector normalizes request usage and reported cost into the existing AI batch endpoints. It leaves AWS billing and the shared ingestion foundation intact.
 
 ## Database behavior
 - PostgreSQL persistence is held in the Compose named volume `cloudcost_pgdata`.

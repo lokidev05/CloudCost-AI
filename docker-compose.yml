@@ -51,5 +51,22 @@ services:
     depends_on:
       - backend
 
+  claude-telemetry:
+    profiles: ["claude-telemetry"]
+    build: ./collector/claude-code
+    environment:
+      CLOUDCOST_API_BASE: http://backend:8080/api/v1
+      CLOUDCOST_INGESTION_TOKEN: ${CLOUDCOST_INGESTION_TOKEN:-}
+      CLAUDE_COLLECTOR_HOST: 0.0.0.0
+      CLAUDE_COLLECTOR_PORT: 4318
+      CLAUDE_COLLECTOR_DB: /data/queue.sqlite3
+    ports:
+      - "127.0.0.1:${CLAUDE_OTEL_PORT:-4318}:4318"
+    volumes:
+      - claude_telemetry_queue:/data
+    depends_on:
+      - backend
+
 volumes:
   cloudcost_pgdata:
+  claude_telemetry_queue:
