@@ -1,15 +1,16 @@
 # Claude Code telemetry collector
 
-This local receiver accepts Claude Code OTLP logs over OTLP/HTTP JSON at `/v1/logs`, filters for `claude_code.api_request`, stores normalized events in a restricted SQLite retry queue, and forwards them to the Phase 1 API. It accepts `claude_code.api_error` only as a redacted diagnostic count. No prompt, response, tool, raw API body, or arbitrary OTLP attributes are persisted.
+This local receiver accepts authenticated Claude Code OTLP logs over OTLP/HTTP JSON at `/v1/logs`, filters for `claude_code.api_request`, stores normalized events in a restricted SQLite retry queue, and forwards them to the AI usage API. It accepts `claude_code.api_error` only as a redacted diagnostic count. No prompt, response, tool, raw API body, or arbitrary OTLP attributes are persisted.
 
 ## Local setup
 
-Use Python 3.10+; the collector has no third-party package dependencies. Start the backend and configure its verifier as described in the root README. Generate a separate random collector bearer token of at least 32 characters, set `CLOUDCOST_INGESTION_TOKEN` in the collector environment, and configure only its SHA-256 hex digest as backend `AI_INGESTION_TOKEN_SHA256`.
+Use Python 3.10+; the collector has no third-party package dependencies. Start the backend and configure its verifier as described in the root README. Configure one high-entropy backend ingestion token in the collector environment, its SHA-256 hex digest in the backend, and a different high-entropy Claude OTLP ingress token in both the collector and Claude Code. Never use a provider API key or OAuth token for either secret. The collector fails to start when the ingress token is missing or shorter than 32 characters.
 
 PowerShell example (keep the token in a secret store for regular use):
 
 ```powershell
-$env:CLOUDCOST_INGESTION_TOKEN = '<random token of at least 32 characters>'
+$env:CLOUDCOST_INGESTION_TOKEN = '<backend ingestion token, at least 32 characters>'
+$env:CLAUDE_OTEL_AUTH_TOKEN = '<different Claude ingress token, at least 32 characters>'
 $env:CLOUDCOST_API_BASE = 'http://127.0.0.1:8080/api/v1'
 python collector/claude-code/collector.py
 ```
@@ -21,6 +22,7 @@ $env:CLAUDE_CODE_ENABLE_TELEMETRY = '1'
 $env:OTEL_LOGS_EXPORTER = 'otlp'
 $env:OTEL_EXPORTER_OTLP_LOGS_PROTOCOL = 'http/json'
 $env:OTEL_EXPORTER_OTLP_LOGS_ENDPOINT = 'http://127.0.0.1:4318/v1/logs'
+$env:OTEL_EXPORTER_OTLP_LOGS_HEADERS = "X-CloudCost-OTLP-Token=$env:CLAUDE_OTEL_AUTH_TOKEN"
 $env:OTEL_LOG_USER_PROMPTS = '0'
 $env:OTEL_LOG_ASSISTANT_RESPONSES = '0'
 $env:OTEL_LOG_TOOL_DETAILS = '0'
@@ -39,7 +41,7 @@ Set `CLOUDCOST_INGESTION_TOKEN` in the shell or a protected environment file and
 docker compose --profile claude-telemetry up --build
 ```
 
-The Compose port is published on host loopback only. Configure Claude Code’s OTLP logs endpoint to `http://127.0.0.1:4318/v1/logs`. Queue data is stored in the `claude_telemetry_queue` named volume.
+The Compose port is published on host loopback only. Configure Claude Code’s OTLP logs endpoint and `OTEL_EXPORTER_OTLP_LOGS_HEADERS` as above. `/healthz` reports queue and delivery status; it does not expose credentials. Queue data is stored in the independent `claude_telemetry_queue` named volume. The ingress token and backend token must not be the same value.
 
 ## Event and cost handling
 

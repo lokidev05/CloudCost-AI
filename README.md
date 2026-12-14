@@ -21,6 +21,24 @@ AWS API results are fetched on demand and cached for 15 minutes to limit Cost Ex
 
 The safe configuration template is [.env.example](.env.example). Copy it to `.env` if desired; never put provider credentials or the AI ingestion token in source control. Local AWS CLI profiles are read by the SDK when the backend runs locally. Docker Compose mounts the backend's host `.aws` folder read-only at `/aws`. The frontend receives no AWS or AI ingestion credentials.
 
+Docker Compose exposes PostgreSQL on loopback port `15432` and the backend on `18080` in this development environment because host ports `5432` and `8080` are occupied by separate Windows services. Set `POSTGRES_HOST_PORT` or `BACKEND_HOST_PORT` to another available loopback port if needed; the container ports remain `5432` and `8080` respectively. The frontend remains on loopback port `5173`.
+
+### Local collector authentication
+
+The backend accepts one high-entropy ingestion bearer token and stores only its SHA-256 digest in `AI_INGESTION_TOKEN_SHA256`. Both optional collectors receive the raw token in their own container environment. Claude and Gemini each require an additional, independent OTLP ingress token; those tokens are sent by the respective CLI only to the loopback-bound collector. Never reuse a provider API key or OAuth token. Keep raw tokens in a secret manager or a short-lived shell environment, not in `.env`, source control, browser configuration, or CLI settings files.
+
+PowerShell example for a local session (the values are generated and are not printed):
+
+```powershell
+$env:CLOUDCOST_INGESTION_TOKEN = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:AI_INGESTION_TOKEN_SHA256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($env:CLOUDCOST_INGESTION_TOKEN))).ToLowerInvariant()
+$env:CLAUDE_OTEL_AUTH_TOKEN = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:GEMINI_OTEL_AUTH_TOKEN = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+docker compose --profile claude-telemetry --profile gemini-telemetry up --build -d
+```
+
+Set `OTEL_EXPORTER_OTLP_LOGS_HEADERS` to `X-CloudCost-OTLP-Token=<Claude token>` for Claude Code, and `GEMINI_TELEMETRY_OTLP_HEADERS` to `X-CloudCost-OTLP-Token=<Gemini token>` for Gemini CLI. Use the documented OTLP endpoints and disable prompt and detailed trace collection in [the Claude setup](collector/claude-code/README.md) and [the Gemini setup](collector/gemini-cli/README.md). Stop services with `docker compose stop`; never use `docker compose down -v` because PostgreSQL and collector queue data are held in named volumes.
+
 ### AI usage ingestion foundation
 
 The shared AI ingestion endpoints accept authenticated, workspace-scoped usage batches, cost observations, pricing snapshots, and explicitly sourced allowance observations. Optional collectors are documented at [collector/claude-code](collector/claude-code/README.md) and [collector/gemini-cli](collector/gemini-cli/README.md). Configure `AI_INGESTION_TOKEN_SHA256` with the SHA-256 hex digest of a separate random bearer token of at least 32 characters; provide the raw token only to a collector. The backend receives only the verifier, and AI endpoints are disabled while it is unset. Claude Code's reported cost remains `ESTIMATED`; Gemini CLI telemetry creates usage events only, with no inferred or fabricated costs. Subscription quota tracking is not supported. See [docs/API.md](docs/API.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -52,7 +70,7 @@ Live AWS validation is an explicit manual step and was not run as part of the au
 
 The React/Vite dashboard calls a Spring Boot REST API. The API validates billing CSVs, runs analytics and budget operations, and stores billing rows, budgets, and successful import fingerprints in PostgreSQL. Docker Compose keeps PostgreSQL data in the named `cloudcost_pgdata` volume.
 
-Hibernate uses `ddl-auto: update` to create or extend the schema without dropping existing tables or rows. Demo billing rows and a monthly budget are seeded only when their respective tables are empty. Imports and seed operations are transactional. To retain application data, do not remove the Compose volume when stopping the stack.
+Schema management is currently split: Flyway owns the additive AI usage schema and its indexes; Hibernate `ddl-auto: update` remains enabled for the legacy billing and budget entities, which do not yet have a complete Flyway history. Neither mechanism is configured to drop tables or rows. Demo billing rows and a monthly budget are seeded only when their respective tables are empty. Imports and seed operations are transactional. To retain application data, stop services without deleting or recreating the Compose volume.
 
 Compose defaults (`cloudcost_db`, user `postgres`, password `postgres`) are for local development only. Set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` through an ignored `.env` file or the shell for a local custom database. Do not commit real credentials or use the defaults outside a local environment.
 Changing these initialization variables does not change credentials in an already initialized PostgreSQL volume; use the credentials that initialized that volume.
@@ -64,7 +82,7 @@ docker compose up --build
 ```
 Then open:
 - Frontend: http://localhost:5173
-- Backend health: http://localhost:8080/api/v1/health
+- Backend health: http://localhost:18080/api/v1/health
 - API docs are described in `docs/API.md`
 
 If those host ports are already in use, set alternate ports before starting Compose. For example, in PowerShell:
@@ -76,7 +94,7 @@ docker compose up --build
 ```
 The frontend API URL follows `BACKEND_HOST_PORT` automatically.
 
-Docker starts PostgreSQL, backend and frontend. The backend seeds sample billing rows and a demo budget on first startup when the database is empty.
+Docker starts PostgreSQL, backend and frontend. Docker Compose disables demo seeding so startup does not insert billing or budget records into the development database. For an isolated demo run, set `CLOUDCOST_SEED_DEMO_DATA=true`; direct Spring Boot runs retain demo seeding by default.
 
 ## Run without Docker
 1. Create database:
@@ -99,9 +117,10 @@ npm run dev
 ```
 4. Set backend environment variables if needed:
 ```text
-DB_URL=jdbc:postgresql://localhost:5432/cloudcost_db
+DB_URL=jdbc:postgresql://localhost:15432/cloudcost_db
 DB_USER=postgres
 DB_PASSWORD=postgres
+SERVER_PORT=18080
 ```
 
 ## CSV format
@@ -163,9 +182,9 @@ For PostgreSQL-backed integration checks, start the Compose stack and exercise `
 - Forecast history fills missing months with zero spend between the first and last billing months for the selected currency.
 - Anomaly detection uses a simple service-level threshold against the prior-period average.
 - Insights are generated from local rules. No external LLM is called.
-- Schema changes currently use Hibernate `ddl-auto: update`; no versioned migration tool is included.
+- Schema management is transitional: Flyway versions AI usage tables and indexes, while Hibernate `ddl-auto: update` still manages the legacy billing and budget schema. Move those remaining tables to reviewed additive Flyway migrations before disabling Hibernate updates.
 - The H2 integration test covers JPA/service persistence behavior; PostgreSQL runtime behavior is checked through Docker Compose.
-- Authentication, multi-tenancy, and production-grade authorization are not included in this MVP. AWS credentials are resolved only by the backend AWS SDK and never sent by the frontend.
+- AI ingestion uses a shared bearer token mapped to one configured workspace. Billing, budget, and analytics routes still lack user authentication, per-user authorization, and full multi-tenant isolation. The Compose stack binds published ports to loopback for local development; it is not a public deployment configuration. AWS credentials are resolved only by the backend AWS SDK and never sent by the frontend.
 - Do not put cloud credentials or API keys in source control.
 
 ## Suggested next steps

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hmac
 import math
 import os
 import re
@@ -292,8 +293,17 @@ def send_batch(kind, body):
         return json.loads(response.read(64 * 1024))
 
 
+def required_otlp_token():
+    token = env("CLAUDE_COLLECTOR_OTLP_TOKEN", "")
+    if len(token) < 32:
+        raise RuntimeError(
+            "CLAUDE_COLLECTOR_OTLP_TOKEN must be a separate random token of at least 32 characters")
+    return token
+
+
 class Handler(BaseHTTPRequestHandler):
     store: Store
+    otlp_token: str | None = None
 
     def log_message(self, fmt, *args):
         # Default HTTP access logs can include attacker-controlled request paths.
@@ -315,6 +325,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/v1/logs":
             return self.respond(404, {"error": "not found"})
+        supplied_token = self.headers.get("X-CloudCost-OTLP-Token", "")
+        if (not isinstance(self.otlp_token, str) or len(self.otlp_token) < 32 or
+                not hmac.compare_digest(self.otlp_token, supplied_token)):
+            self.close_connection = True
+            try:
+                length = int(self.headers.get("Content-Length", "-1"))
+            except ValueError:
+                length = -1
+            if 0 <= length <= MAX_BODY:
+                remaining = length
+                while remaining:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            self.send_response(401)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         try:
             length = int(self.headers.get("Content-Length", "-1"))
             if length < 0 or length > MAX_BODY:
@@ -336,6 +367,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    otlp_token = required_otlp_token()
     db_path = env("CLAUDE_COLLECTOR_DB", "./data/claude-code-telemetry.sqlite3")
     try:
         os.chmod(os.path.dirname(os.path.abspath(db_path)), 0o700)
@@ -347,6 +379,7 @@ def main():
     except OSError:
         pass
     Handler.store = store
+    Handler.otlp_token = otlp_token
     Forwarder(store).start()
     server = ThreadingHTTPServer((env("CLAUDE_COLLECTOR_HOST", "127.0.0.1"),
                                   int(env("CLAUDE_COLLECTOR_PORT", "4318"))), Handler)

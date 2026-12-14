@@ -1,7 +1,7 @@
 # API quick reference
 
-Base URL: `http://localhost:8080/api/v1`
-The backend host port can be changed with `BACKEND_HOST_PORT` in Docker Compose; update the base URL accordingly.
+Base URL: `http://localhost:18080/api/v1` for Docker Compose in this development environment.
+The backend host port can be changed with `BACKEND_HOST_PORT` in Docker Compose; update the base URL accordingly. A backend started directly with Spring Boot uses its configured `SERVER_PORT` (8080 by default).
 
 | Method | Path | Description |
 |---|---|---|

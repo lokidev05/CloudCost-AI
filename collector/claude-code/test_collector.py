@@ -7,10 +7,10 @@ import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 from http.server import ThreadingHTTPServer
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import collector
-from collector import Forwarder, Handler, Store, deterministic_id, normalize, send_batch
+from collector import Forwarder, Handler, Store, deterministic_id, normalize, required_otlp_token, send_batch
 
 
 def record(name="claude_code.api_request", **attrs):
@@ -140,6 +140,7 @@ class CollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store = Store(os.path.join(folder, "queue.sqlite3"))
             Handler.store = store
+            Handler.otlp_token = "claude-ingress-test-token-longer-than-32-chars"
             server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -157,7 +158,8 @@ class CollectorTests(unittest.TestCase):
                     log("claude_code.user_prompt", prompt="private prompt")]}]}]}
                 request = Request(f"http://127.0.0.1:{server.server_port}/v1/logs",
                                   data=json.dumps(document).encode(), method="POST",
-                                  headers={"Content-Type": "application/json"})
+                                  headers={"Content-Type": "application/json",
+                                           "X-CloudCost-OTLP-Token": Handler.otlp_token})
                 with urlopen(request, timeout=3) as response:
                     ack = json.loads(response.read())
                 health_request = Request(f"http://127.0.0.1:{server.server_port}/healthz")
@@ -170,6 +172,38 @@ class CollectorTests(unittest.TestCase):
                     queued = db.execute("SELECT body FROM pending WHERE kind='usage'").fetchone()[0]
                 self.assertNotIn("private prompt", queued)
                 self.assertNotIn("private error text", queued)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+
+    def test_collector_requires_a_separate_minimum_length_ingress_token(self):
+        with patch.dict(os.environ, {"CLAUDE_COLLECTOR_OTLP_TOKEN": ""}):
+            with self.assertRaises(RuntimeError):
+                required_otlp_token()
+        with patch.dict(os.environ, {"CLAUDE_COLLECTOR_OTLP_TOKEN": "short"}):
+            with self.assertRaises(RuntimeError):
+                required_otlp_token()
+        token = "claude-ingress-test-token-longer-than-32-chars"
+        with patch.dict(os.environ, {"CLAUDE_COLLECTOR_OTLP_TOKEN": token}):
+            self.assertEqual(token, required_otlp_token())
+
+    def test_receiver_rejects_missing_and_wrong_ingress_auth_before_queueing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Handler.store = Store(os.path.join(folder, "queue.sqlite3"))
+            Handler.otlp_token = "claude-ingress-test-token-longer-than-32-chars"
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for headers in ({}, {"X-CloudCost-OTLP-Token": "incorrect"}):
+                    request = Request(
+                        f"http://127.0.0.1:{server.server_port}/v1/logs",
+                        data=b"malformed-private-content", method="POST", headers=headers)
+                    with self.assertRaises(HTTPError) as raised:
+                        urlopen(request, timeout=3)
+                    self.assertEqual(401, raised.exception.code)
+                self.assertEqual(0, Handler.store.status()["queueDepth"])
             finally:
                 server.shutdown()
                 server.server_close()

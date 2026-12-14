@@ -5,6 +5,7 @@ import com.cloudcost.model.Budget;
 import com.cloudcost.repository.BillingRecordRepository;
 import com.cloudcost.repository.BudgetRepository;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,15 +18,19 @@ import java.util.List;
 public class DataSeeder implements CommandLineRunner {
     private final BillingRecordRepository records;
     private final BudgetRepository budgets;
+    private final boolean seedDemoData;
 
-    public DataSeeder(BillingRecordRepository records, BudgetRepository budgets) {
+    public DataSeeder(BillingRecordRepository records, BudgetRepository budgets,
+                      @Value("${cloudcost.demo-data.seed-on-empty:true}") boolean seedDemoData) {
         this.records = records;
         this.budgets = budgets;
+        this.seedDemoData = seedDemoData;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
+        if (!seedDemoData) return;
         if (records.count() == 0) records.saveAll(seedRecords());
         if (budgets.count() == 0) {
             budgets.save(new Budget("Monthly cloud budget", new BigDecimal("500.00"), "USD"));

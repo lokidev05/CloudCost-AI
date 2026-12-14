@@ -42,6 +42,17 @@ export type CloudPoint = { month?: string; date?: string; cost: number }
 export type CloudDimension = { service?: string; region?: string; cost: number }
 export type CloudInsight = { type: string; service?: string; currentSpend?: number; previousSpend?: number; increasePercent?: number; nextMonth?: string; predictedSpend?: number; method?: string }
 export type CloudProviderInfo = { activeProvider:string; displayName:string; simulated:boolean; configuredProvider:string; status:string; message:string; reportedCurrency:string|null }
+export type AiUsageGroup = { key: string; requestCount: number; inputTokens: number; outputTokens: number; cachedInputTokens: number; cacheCreationTokens: number; reasoningTokens: number; totalTokens: number }
+export type AiUsageTrendPoint = { period: string; requestCount: number; inputTokens: number; outputTokens: number; cachedInputTokens: number; cacheCreationTokens: number; reasoningTokens: number; totalTokens: number }
+export type AiCostBreakdown = { providerId: string; modelId: string | null; currency: string; kind: 'ESTIMATED' | 'PROVIDER_BILLED'; amount: number; observationCount: number }
+export type AiUsageSummary = { requestCount: number; activeProviders: number; activeModels: number; totalTokens: number; inputTokens: number; outputTokens: number; cachedInputTokens: number; cacheCreationTokens: number; reasoningTokens: number }
+export type AiSourceStatus = { providerId: string; sourceId: string; connectionStatus: string; lastSuccessfulBatchAt: string; lastEventAt: string | null; secondsSinceLastBatch: number }
+export type AiSubscriptionFeeTotal = { currency: string; observedAmount: number; observationCount: number }
+export type AiSubscriptionFee = { providerId: string; sourceId: string; planId: string; planName: string; billingPeriod: string; amount: number; currency: string; periodStartedAt: string | null; periodEndsAt: string | null; observedAt: string; provenance: 'PROVIDER_REPORTED' | 'USER_REPORTED' | 'ESTIMATED' }
+export type AiAllowance = { providerId: string; sourceId: string; windowKind: string; unit: string; limitValue: number | null; usedValue: number | null; windowStartedAt: string | null; resetsAt: string | null; observedAt: string; provenance: 'PROVIDER_REPORTED' | 'USER_REPORTED' | 'ESTIMATED' }
+export type AiAnalyticsReport = { from: string; to: string; timeZone: string; summary: AiUsageSummary; providers: AiUsageGroup[]; models: AiUsageGroup[]; daily: AiUsageTrendPoint[]; monthly: AiUsageTrendPoint[]; costs: AiCostBreakdown[]; subscriptionFees: AiSubscriptionFeeTotal[]; recentSubscriptionFees: AiSubscriptionFee[]; recentAllowances: AiAllowance[]; sources: AiSourceStatus[] }
+export type AiUsageEvent = { id: string; providerId: string; sourceId: string; modelId: string | null; occurredAt: string; inputTokens: number | null; outputTokens: number | null; cachedInputTokens: number | null; cacheCreationTokens: number | null; reasoningTokens: number | null; durationMs: number | null; outcome: string; costs: { kind: 'ESTIMATED' | 'PROVIDER_BILLED'; amount: number; currency: string; observedAt: string }[] }
+export type AiUsageEventPage = { content: AiUsageEvent[]; number: number; size: number; totalElements: number; totalPages: number; first: boolean; last: boolean; hasNext: boolean }
 
 export class ApiRequestError extends Error {
   constructor(message: string, readonly code?: string, readonly actualCurrency?: string) { super(message); this.name = 'ApiRequestError' }
@@ -91,6 +102,14 @@ export const api = {
   insights: (currency: string) => request<Insight[]>(`/insights?currency=${encodeURIComponent(currency)}`),
   budgets: () => request<Budget[]>('/budgets'),
   records: () => request<BillingRecord[]>('/billing/records'),
+  aiAnalytics: (token: string, from: string, to: string, timeZone: string) =>
+    request<AiAnalyticsReport>(`/ai/analytics/summary?${new URLSearchParams({ from, to, timeZone })}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  aiEvents: (token: string, filters: { from: string; to: string; timeZone: string; providerId?: string; modelId?: string; sourceId?: string; page: number; size: number }) =>
+    request<AiUsageEventPage>(`/ai/analytics/events?${new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined) as [string, string][] )}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
   upload: (file: File) => {
     const form = new FormData()
     form.append('file', file)

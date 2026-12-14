@@ -90,7 +90,7 @@ Enable Cost Explorer in the AWS Billing and Cost Management console before query
 
 ## Database behavior
 - PostgreSQL persistence is held in the Compose named volume `cloudcost_pgdata`.
-- Hibernate `ddl-auto: update` creates or extends tables and does not drop existing data.
+- Flyway owns the versioned `ai_*` tables and indexes. Hibernate `ddl-auto: update` remains enabled for legacy billing, budget, and import entities until those schemas have reviewed additive migrations. Both mechanisms are transitional local-MVP behavior; verify schema changes against a backup before production rollout.
 - Demo billing rows and a demo budget are seeded transactionally only when each table is empty.
 - Successful CSV contents are fingerprinted with SHA-256 so an exact upload cannot be imported twice. Existing identical rows and repeated rows in a file are reported as rejected.
 
@@ -106,4 +106,5 @@ Enable Cost Explorer in the AWS Billing and Cost Management console before query
 - Services contain business logic.
 - Repositories encapsulate database access.
 - `BudgetRequest` validates budget writes. Read endpoints currently serialize the public getters of the budget and billing entities.
-- The MVP uses one demo workspace and has no authentication. Add user/workspace ownership before production use.
+- AI ingestion is protected by a single bearer-token verifier and mapped to one configured workspace. The existing billing, budget, and analytics routes do not have user authentication or per-user authorization. Add authenticated user/workspace ownership before public or multi-user use.
+- Compose publishes the local database, backend, frontend, and optional collectors on loopback. A public deployment needs a deliberate network perimeter, TLS termination, secret management, backups, monitoring, and reviewed migration operations; the local Compose defaults are not a production topology.

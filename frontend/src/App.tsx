@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, ArrowDownToLine, Cloud, DollarSign, Gauge, Lig
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, ApiRequestError, type Anomaly, type BillingRecord, type Budget, type Forecast, type Insight, type MonthlySpend, type Overview, type ServiceSpend, type CloudEnvelope, type CloudOverview, type CloudPoint, type CloudDimension, type CloudInsight, type CloudProviderInfo } from './api'
 import { canDisplayCloudCosts, isAwsProvider, isDemoProvider, providerStatusLabel, safeCloudErrorMessage, shouldShowAwsSetup } from './cloudProviderUi'
+import { AiAnalyticsDashboard } from './AiAnalyticsDashboard'
 
 const COLORS = ['#8b7cff', '#42c7b7', '#f4b45f', '#ef718b', '#5da7f5']
 const money = (amount: number, currency = 'USD') => {
@@ -11,6 +12,8 @@ const money = (amount: number, currency = 'USD') => {
 }
 
 export default function App() {
+  const [page, setPage] = useState<'cloud' | 'ai'>('cloud')
+  const [aiAnalyticsToken, setAiAnalyticsToken] = useState('')
   const [overview, setOverview] = useState<Overview | null>(null)
   const [currencies, setCurrencies] = useState<string[]>([])
   const [currency, setCurrency] = useState('USD')
@@ -181,13 +184,19 @@ export default function App() {
     <aside className="sidebar">
       <div className="brand"><div className="brandIcon"><Cloud size={22}/></div><div><b>CloudCost</b><small>AI COST INTELLIGENCE</small></div></div>
       <div className="navLabel">WORKSPACE</div>
-      <a className="nav active" href="#overview"><Gauge size={17}/> Overview</a>
-      <a className="nav" href="#analytics"><Activity size={17}/> Cost analytics</a>
-      <a className="nav" href="#budgets"><Wallet size={17}/> Budgets</a>
-      <a className="nav" href="#insights"><Lightbulb size={17}/> AI insights</a>
+      <a className={`nav ${page === 'cloud' ? 'active' : ''}`} href="#overview" onClick={() => setPage('cloud')}><Gauge size={17}/> Overview</a>
+      <a className="nav" href="#analytics" onClick={() => setPage('cloud')}><Activity size={17}/> Cost analytics</a>
+      <a className="nav" href="#budgets" onClick={() => setPage('cloud')}><Wallet size={17}/> Budgets</a>
+      <a className="nav" href="#insights" onClick={() => setPage('cloud')}><Lightbulb size={17}/> AI insights</a>
+      <button className={`nav navButton ${page === 'ai' ? 'active' : ''}`} type="button" onClick={() => setPage('ai')}><Activity size={17}/> AI analytics</button>
       <div className="sideBottom"><ShieldCheck size={17}/><span>{awsMode ? 'AWS provider selected' : demoMode ? 'Demo environment' : 'Provider status'}<br/><small>{awsMode ? 'AWS Cost Explorer' : demoMode ? 'Synthetic billing data' : 'Loading'}</small></span></div>
     </aside>
     <main className="main" aria-busy={busy}>
+      <nav className="mobileNav" aria-label="Dashboard pages">
+        <button type="button" className={page === 'cloud' ? 'selected' : ''} onClick={() => setPage('cloud')}><Gauge size={15}/> Cloud overview</button>
+        <button type="button" className={page === 'ai' ? 'selected' : ''} onClick={() => setPage('ai')}><Activity size={15}/> AI analytics</button>
+      </nav>
+      {page === 'ai' ? <AiAnalyticsDashboard token={aiAnalyticsToken} onTokenChange={setAiAnalyticsToken}/> : <>
       <header id="overview"><div><div className="eyebrow">CLOUD FINANCIAL OPERATIONS</div><h1>Overview</h1><p className="muted">Understand your cloud spend and find opportunities to optimise.</p></div>
         <div className="headerActions"><label className="currencyPicker">Currency<select value={currency} onChange={event => void load(event.target.value)} disabled={busy} aria-label="Display currency">
           {(currencies.length ? currencies : ['USD']).map(code => <option key={code} value={code}>{code}</option>)}
@@ -263,6 +272,7 @@ export default function App() {
         {records.length === 0 ? <div className="empty">No billing records are available. Import a CSV to get started.</div> : <div className="tableWrap"><table><thead><tr><th>Date</th><th>Provider</th><th>Service</th><th>Region</th><th>Usage</th><th>Cost</th></tr></thead><tbody>{records.slice(0,10).map(record => <tr key={record.id}><td>{record.date}</td><td>{record.provider}</td><td>{record.service}</td><td>{record.region}</td><td>{record.usageAmount}</td><td>{money(record.cost,record.currency)}</td></tr>)}</tbody></table></div>}
       </section>}
       <footer>CloudCost AI · Portfolio MVP · {awsMode ? 'AWS provider mode' : 'Synthetic demo data'}</footer>
+      </>}
     </main>
   </div>
 }

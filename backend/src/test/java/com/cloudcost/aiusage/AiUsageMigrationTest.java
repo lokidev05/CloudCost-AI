@@ -29,6 +29,14 @@ class AiUsageMigrationTest {
             try(ResultSet rows=statement.executeQuery("SELECT COUNT(*) FROM ai_pricing_snapshots")) {
                 assertTrue(rows.next()); assertEquals(0,rows.getInt(1));
             }
+            try(ResultSet rows=statement.executeQuery(
+                    "SELECT COUNT(*) FROM \"flyway_schema_history\" WHERE \"version\"='2'")) {
+                assertTrue(rows.next()); assertEquals(1,rows.getInt(1));
+            }
+            try(ResultSet rows=statement.executeQuery(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE INDEX_NAME='IDX_AI_USAGE_MODEL_TIME'")) {
+                assertTrue(rows.next()); assertEquals(1,rows.getInt(1));
+            }
         }
     }
 }
